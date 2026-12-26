@@ -1156,6 +1156,11 @@
     .status-chip.active { opacity: 1; border-color: var(--text); transform: scale(1.04); box-shadow: 0 0 0 2px var(--bg-card) inset, 0 4px 12px rgba(0,0,0,.3); }
     .status-chip.active::before { content: "✓ "; }
   </style>
+  <style>
+    #nowAyah { cursor: move; -webkit-user-select: none; user-select: none; }
+    #nowAyahTitle { touch-action: none; padding: 2px 34px 4px; }
+    #nowAyahTitle::before { content: ""; display: block; width: 42px; height: 4px; margin: 0 auto 4px; border-radius: 2px; background: rgba(255,255,255,.45); }
+  </style>
 </head>
 <body>
 
@@ -1916,13 +1921,24 @@
 
       let playToken = 0;
 
+      // Yalnız pencereyi kapatır, ses çalmaya devam eder
+      let nowAyahHidden = false;
+      document.addEventListener('click', function (e) {
+        if (e.target.closest('#nowAyahClose')) {
+          nowAyahHidden = true;
+          document.getElementById('nowAyah').style.display = 'none';
+        } else if (e.target.closest('#audioPlayBtn, #audioPlayPageBtn, .verse-card button')) {
+          nowAyahHidden = false; // yeniden dinlet deyince pencere geri gelir
+        }
+      }, true);
+
       function showNowAyah(v) {
         const box = document.getElementById('nowAyah');
-        if (!v) { box.style.display = 'none'; return; }
+        if (!v) { nowAyahHidden = false; box.style.display = 'none'; return; }
         document.getElementById('nowAyahTitle').textContent = (v.surah || '') + ' • ' + v.num + '. Ayet • Sayfa ' + state.currentPage;
         document.getElementById('nowAyahAr').textContent = v.ar;
         document.getElementById('nowAyahTr').textContent = v.tr || '';
-        box.style.display = 'block';
+        box.style.display = nowAyahHidden ? 'none' : 'block';
         box.scrollTop = 0;
       }
 
@@ -2987,6 +3003,7 @@
     })();
   </script>
   <div id="nowAyah" aria-live="polite" style="display:none; position:fixed; left:10px; right:10px; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); max-width:620px; margin:0 auto; max-height:36vh; overflow-y:auto; z-index:90; background:#14453d; color:#fdf8ee; border-radius:16px; padding:10px 16px; box-shadow:0 8px 24px rgba(0,0,0,.35); text-align:center;">
+    <button type="button" id="nowAyahClose" aria-label="Pencereyi kapat" style="position:absolute; z-index:2; top:6px; right:8px; width:32px; height:32px; border:0; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; font-size:18px; line-height:1; cursor:pointer;">✕</button>
     <div id="nowAyahTitle" style="font-size:11px; opacity:.75;"></div>
     <div id="nowAyahAr" dir="rtl" lang="ar" style="font-family:'Scheherazade New','Amiri',serif; font-size:28px; line-height:1.9;"></div>
     <div id="nowAyahTr" style="font-size:13px;"></div>
@@ -3016,6 +3033,44 @@
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setFull(false); });
       document.addEventListener('fullscreenchange', function () {
         if (!document.fullscreenElement) document.body.classList.remove('full-read');
+      });
+    })();
+  </script>
+  <script>
+    (function () {
+      // Yeşil pencereyi sürükleyip taşıma
+      const box = document.getElementById('nowAyah');
+      let drag = null, moved = false;
+      function place(x, y) {
+        const maxX = window.innerWidth - box.offsetWidth - 4;
+        const maxY = window.innerHeight - box.offsetHeight - 4;
+        box.style.left = Math.max(4, Math.min(x, maxX)) + 'px';
+        box.style.top = Math.max(4, Math.min(y, maxY)) + 'px';
+      }
+      function fit() {
+        // Uzun ayette içerik parmakla kaydırılabilsin; o zaman üstteki çizgiden taşınır
+        box.style.touchAction = box.scrollHeight > box.clientHeight + 2 ? 'pan-y' : 'none';
+        if (moved && box.offsetWidth) place(parseFloat(box.style.left), parseFloat(box.style.top));
+      }
+      box.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button') || e.button !== 0) return;
+        if (box.style.touchAction === 'pan-y' && e.pointerType === 'touch' && !e.target.closest('#nowAyahTitle')) return;
+        const r = box.getBoundingClientRect();
+        drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        moved = true;
+        box.style.width = r.width + 'px';
+        box.style.right = 'auto';
+        box.style.bottom = 'auto';
+        box.style.margin = '0';
+        place(r.left, r.top);
+        box.setPointerCapture(e.pointerId);
+      });
+      box.addEventListener('pointermove', function (e) { if (drag) place(e.clientX - drag.dx, e.clientY - drag.dy); });
+      ['pointerup', 'pointercancel'].forEach(function (n) { box.addEventListener(n, function () { drag = null; }); });
+      new MutationObserver(fit).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style'] });
+      window.addEventListener('resize', function () {
+        if (moved) box.style.width = Math.min(620, window.innerWidth - 20) + 'px';
+        fit();
       });
     })();
   </script>
